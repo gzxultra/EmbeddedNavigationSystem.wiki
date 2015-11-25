@@ -1,5 +1,3 @@
-Welcome to the EmbeddedNavigationSystem wiki!
-
 # Qt embedded software Engineering
 
 ## **Features：**
@@ -89,7 +87,15 @@ on s3c2410cl board:
    vi etc/resolve.conf
    ```
    
-   在vi打开的文件里添加DNS，如`114.114.114.114`，保存并退出。
+   由于博创的arm2410cl开发板在烧写ROM的时候没有写入DNS，resolve.conf文件只读，板子只能ping ip，不能解析url，可以用如下的方法曲线修改resolve.conf：
+   ```
+   cp -a /etc/* /tmp/whereyoucanwrite/
+   mount -o rbind /tmp/whereyoucanwrite /etc
+   ```
+   然后在 /tmp/whereyoucanwrite 即可修改 resolve.conf
+
+> rbind 当把一个目录挂载到另一个目录下使用这个参数。
+
 
 第三步，进行交叉编译。
 
@@ -120,16 +126,16 @@ make
 ├── map.html
 ```
 如图完整的项目包含`main`函数，`mainWindow`，`xmlParser`，`httpManager`三个类，`mainwindow` ui界面等一些资源文件。
-* `main`函数主要负责创建启动界面，创建主程序，主界面；
-* `mainWindow`类负责用户界面，同时包括程序执行逻辑中所有用户操作的信号与信号槽函数；
-* `httpManager`类负责与`web api`的通信，利用`mainWindow`里信槽传递来的参数进行`GET/POST`，并保存`Reply`信息；
-* `xmlParser`类对`httpManager`以`xml`格式保存的`Reply`信息进行解包，并将有用信息反馈在`mainWindow`窗体上。
+* `main`函数是程序入口，创建主程序、启动画面和显示主界面；
+* `MainWindow`类负责用户界面，同时包括程序执行逻辑中所有用户操作的信号与信号槽函数；
 
 MainWindow类：
 MainWindow类主要负责界面和逻辑执行。
 默认构造函数包括对Designer生成的ui对象的布局，软键盘属性的初始化（利用容器对按钮信号和信号草的绑定批处理），等等。
 逻辑部分主要是实现Designer中预设的MainWidget自定义槽函数，主要包括：placeSuggest，pushMessage，showSelectedItem，showHtml，writeHtml，btn_clicked等等。
 他们大多通过ui的Widget对象获取用户输入或触发的信号，把信息封装交由下层对象处理。
+
+* `httpManager`类负责与`web api`的通信，利用`mainWindow`里信槽传递来的参数进行`GET/POST`，并保存`Reply`信息；
 
 httpManager类：
 Qt4.4及以后的版本提供了QNetworkAccessManager，它对C/C++标准库中socket和老版本的post、get等操作进行了封装，提供了异步通信等新的特性，使得编写http应用的过程更加简单。
@@ -140,8 +146,13 @@ Qt4.4及以后的版本提供了QNetworkAccessManager，它对C/C++标准库中s
 在pushMessageReplyHandler()中，根据reply判断短信推送成功与否，提示用户发送成功或需要再次发送。
 在placeSuggestReplyHandler()中，把reply的信息存到placeSuggestion.xml中，并调用XmlParser类对xml信息进行处理和显示，在接下来会详细提到解包的过程。
 
+* `xmlParser`类对`httpManager`以`xml`格式保存的`Reply`信息进行解包，并将有用信息反馈在`mainWindow`窗体上。
+
 XmlParser类：
 使用QXmlStreamReader是在Qt中读取XML文档的最快且最简单的方式，Qt在4.3以后的版本中核心模块中提供了对它的支持。解析器的工作能力是逐渐递增的，所以它尤其适用于诸如查找XML文档中一个给定的标记符出现的次数、读取内存容纳不了的特大文件、组装定制的数据结构以反映XML文档的内容等。
 由于目前只有httpManager类使用了xmlParser，Manager类中使用显式提供的空构造函数对公有成员parser初始化。程序执行过程中，httpManager调用公有成员setShowWidget以传址的方式提供widget，调用readFile成员提供需要解析的xml文件，开始解包。
 QXmlStreamReader解析器依靠记号（token）工作。分析baiduPlaceSuggestion发现，我们需要的name属性在result标记的下一层。用skipUnknownToken来跳过一开始的传输控制和一些不需要关注的记号，每次只要调用readNext（）函数，下一个记号就会被读取并变成当前的记号。当我们找到符合条件的name属性时，执行readNameElement私有成员函数，把它保存到一个新生成的listWidgetItem并插入listWidget中。当文件解包完成，此次Http Get获取的placeSuggestion应该显示在主窗口的listWidget上了。
 需要注意，每次进行新的parsering前应调用listWidget的clear槽函数清空所有的listWidgetItem。
+
+
+
